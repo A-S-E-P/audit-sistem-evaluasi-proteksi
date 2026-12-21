@@ -11,43 +11,36 @@ Mengacu pada 5 standar keamanan:
 
 ---
 
-## 1. Instalasi Global (Tanpa Perlu Python di Komputer User)
+## 1. Quick Installation (One-Line Script — Tanpa Perlu Python)
+
+Cukup salin dan jalankan satu perintah sesuai sistem operasi Anda:
 
 ### Windows — PowerShell
 ```powershell
-.\installers\install.ps1
-# Atau unduh langsung dari GitHub Release:
-# .\installers\install.ps1 -DownloadUrl "https://github.com/<user>/<repo>/releases/latest/download/asep-windows-amd64.exe"
+irm https://raw.githubusercontent.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi/main/installers/install.ps1 | iex
 ```
 
 ### Windows — Command Prompt (CMD)
 ```cmd
-installers\install.bat
+curl -fsSL https://raw.githubusercontent.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi/main/installers/install.cmd -o install.cmd && install.cmd && del install.cmd
 ```
 
-### macOS & Linux
+### macOS & Linux (bash / zsh / fish)
 ```bash
-chmod +x installers/install.sh
-./installers/install.sh
-# Atau unduh langsung dari GitHub Release:
-# ASEP_DOWNLOAD_URL="https://github.com/<user>/<repo>/releases/latest/download/asep-linux-amd64" ./installers/install.sh
+curl -fsSL https://raw.githubusercontent.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi/main/installers/install.sh | bash
 ```
 
-> Setelah terinstal, buka terminal baru dan langsung ketik `asep` dari direktori mana saja. Data riwayat SQLite tersimpan otomatis di `~/.asep/asep_history.db`.
+> Setelah terinstal, langsung ketik `asep` dari direktori mana saja (atau buka terminal baru jika PATH belum termuat). Data riwayat SQLite tersimpan otomatis di `~/.asep/asep_history.db`.
+
+### Alternatif via Python (`pip`)
+Jika sudah memiliki Python 3.10+, Anda juga bisa menginstal langsung dari GitHub:
+```bash
+pip install git+https://github.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi.git
+```
 
 ---
 
-## 2. Build Binary Standalone (Untuk Developer / Distribusi)
-
-```bash
-pip install -r requirements.txt pyinstaller
-python build.py
-```
-Hasil binary mandiri ada di `dist/asep.exe` (Windows) atau `dist/asep` (macOS/Linux). Untuk membangun binary Windows, Linux, dan macOS sekaligus secara otomatis, gunakan workflow GitHub Actions di `.github/workflows/build-release.yml`.
-
----
-
-## 3. Penggunaan CLI
+## 2. Penggunaan CLI
 
 ```bash
 # Tampilkan banner & bantuan
@@ -72,6 +65,26 @@ asep show <8-karakter-scan-id> -m laporan.md
 asep delete <8-karakter-scan-id>
 ```
 
+---
+
+## 3. Build Binary Standalone & Rilis (Untuk Developer)
+
+```bash
+pip install -r requirements.txt pyinstaller
+python build.py
+```
+Hasil binary mandiri ada di `dist/asep.exe` (Windows) atau `dist/asep` (macOS/Linux). Untuk membangun binary Windows, Linux, dan macOS sekaligus serta mempublikasikan **GitHub Release** secara otomatis, cukup push tag versi (contoh `git tag v1.0.0 && git push origin v1.0.0`) yang akan memicu workflow `.github/workflows/build-release.yml`.
+
+---
+
 ## 4. Uninstall Global
-- **Windows**: `.\installers\uninstall.ps1`
-- **macOS / Linux**: `./installers/uninstall.sh`
+
+### Windows — PowerShell
+```powershell
+irm https://raw.githubusercontent.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi/main/installers/uninstall.ps1 | iex
+```
+
+### macOS & Linux
+```bash
+curl -fsSL https://raw.githubusercontent.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi/main/installers/uninstall.sh | bash
+```

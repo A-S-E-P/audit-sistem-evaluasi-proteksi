@@ -1,24 +1,35 @@
 <#
 .SYNOPSIS
-  Installer Global A.S.E.P. untuk Windows (PowerShell & CMD) — Tanpa Python!
+  Installer Global A.S.E.P. untuk Windows (PowerShell & CMD) — One-Line Installer!
 .DESCRIPTION
-  Menyalin binary standalone asep.exe ke %LOCALAPPDATA%\ASEP\bin\asep.exe
-  dan menambahkannya ke User PATH sehingga perintah `asep` bisa dijalankan
-  secara global di PowerShell maupun Command Prompt (CMD).
+  Mengunduh (atau menyalin) binary standalone asep.exe ke %LOCALAPPDATA%\ASEP\bin\asep.exe
+  dan menambahkannya ke User PATH sehingga perintah `asep` bisa dijalankan secara global
+  di PowerShell maupun Command Prompt (CMD) tanpa perlu menginstal Python.
 .EXAMPLE
-  .\install.ps1
-  .\install.ps1 -DownloadUrl "https://github.com/<user>/<repo>/releases/latest/download/asep-windows-amd64.exe"
+  irm https://raw.githubusercontent.com/A-S-E-P/Audit-Sistem-Evaluasi-Proteksi/main/installers/install.ps1 | iex
+.EXAMPLE
+  .\installers\install.ps1
 #>
 
 param(
     [string]$BinaryPath = "",
-    [string]$DownloadUrl = ""
+    [string]$DownloadUrl = "",
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
 
-$InstallDir = Join-Path $env:LOCALAPPDATA "ASEP\bin"
-$TargetExe  = Join-Path $InstallDir "asep.exe"
+# Pastikan TLS 1.2 aktif pada Windows PowerShell 5.1
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+} catch {}
+
+$RepoOwner   = "A-S-E-P"
+$RepoName    = "Audit-Sistem-Evaluasi-Proteksi"
+$AssetName   = "asep-windows-amd64.exe"
+$InstallDir  = Join-Path $env:LOCALAPPDATA "ASEP\bin"
+$TargetExe   = Join-Path $InstallDir "asep.exe"
+$TmpExe      = Join-Path $env:TEMP ("asep-install-" + [Guid]::NewGuid().ToString("N") + ".exe")
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -27,8 +38,8 @@ Write-Host "==========================================================" -Foregro
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
-# 1. Tentukan sumber binary asep.exe
-if (-not $BinaryPath) {
+# 1. Tentukan sumber binary asep.exe (lokal jika dijalankan dari repo clone, atau unduh dari GitHub)
+if (-not $BinaryPath -and $MyInvocation.MyCommand.Path) {
     $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
     $LocalDist = Join-Path (Split-Path -Parent $ScriptDir) "dist\asep.exe"
     if (Test-Path $LocalDist) {
@@ -36,16 +47,56 @@ if (-not $BinaryPath) {
     }
 }
 
-if ($BinaryPath -and (Test-Path $BinaryPath)) {
-    Write-Host "[1/3] Menyalin binary standalone dari: $BinaryPath" -ForegroundColor Gray
-    Copy-Item -Path $BinaryPath -Destination $TargetExe -Force
-} elseif ($DownloadUrl) {
-    Write-Host "[1/3] Mengunduh binary standalone dari: $DownloadUrl" -ForegroundColor Gray
-    Invoke-WebRequest -Uri $DownloadUrl -OutFile $TargetExe -UseBasicParsing
-} else {
-    Write-Host "[ERROR] File dist\asep.exe tidak ditemukan dan -DownloadUrl tidak diisi." -ForegroundColor Red
-    Write-Host "        Jika Anda berada di folder source, jalankan dulu: python build.py" -ForegroundColor Yellow
-    exit 1
+try {
+    if ($BinaryPath -and (Test-Path $BinaryPath)) {
+        Write-Host "[1/3] Menyalin binary standalone lokal dari: $BinaryPath" -ForegroundColor Gray
+        Copy-Item -Path $BinaryPath -Destination $TargetExe -Force
+    } else {
+        $CandidateUrls = @()
+        if ($DownloadUrl) {
+            $CandidateUrls += $DownloadUrl
+        } elseif ($Version) {
+            $CandidateUrls += "https://github.com/$RepoOwner/$RepoName/releases/download/$Version/$AssetName"
+        } else {
+            $CandidateUrls += "https://github.com/$RepoOwner/$RepoName/releases/latest/download/$AssetName"
+            $CandidateUrls += "https://raw.githubusercontent.com/$RepoOwner/$RepoName/main/dist/asep.exe"
+        }
+
+        $Downloaded = $false
+        $OldProgress = $ProgressPreference
+        $ProgressPreference = "SilentlyContinue"
+        try {
+            foreach ($Url in $CandidateUrls) {
+                Write-Host "[1/3] Mengunduh binary standalone dari:" -ForegroundColor Gray
+                Write-Host "      $Url" -ForegroundColor DarkGray
+                try {
+                    Invoke-WebRequest -Uri $Url -OutFile $TmpExe -UseBasicParsing
+                    if ((Test-Path $TmpExe) -and ((Get-Item $TmpExe).Length -gt 102400)) {
+                        $Downloaded = $true
+                        break
+                    }
+                } catch {
+                    if ($Url -ne $CandidateUrls[-1]) {
+                        Write-Host "      Release belum tersedia, mencoba sumber fallback..." -ForegroundColor Yellow
+                    } else {
+                        throw
+                    }
+                }
+            }
+        } finally {
+            $ProgressPreference = $OldProgress
+        }
+
+        if (-not $Downloaded) {
+            throw "Gagal mengunduh binary asep.exe yang valid dari GitHub."
+        }
+
+        Move-Item -Path $TmpExe -Destination $TargetExe -Force
+    }
+} finally {
+    if (Test-Path $TmpExe) {
+        Remove-Item -Path $TmpExe -Force -ErrorAction SilentlyContinue
+    }
 }
 
 # 2. Tambahkan ke User PATH secara permanen (berlaku untuk PowerShell & CMD)
@@ -65,19 +116,19 @@ if (-not $AlreadyExists) {
     Write-Host "      Sudah terdaftar di User PATH." -ForegroundColor Green
 }
 
-# Update PATH sesi PowerShell saat ini
+# Update PATH sesi PowerShell saat ini agar langsung bisa dipakai tanpa restart
 if (($env:Path -split ";") -notcontains $InstallDir) {
     $env:Path = "$InstallDir;$env:Path"
 }
 
-# 3. Verifikasi
+# 3. Verifikasi instalasi
 Write-Host "[3/3] Memverifikasi instalasi..." -ForegroundColor Gray
 if (Test-Path $TargetExe) {
     Write-Host ""
     Write-Host "SUKSES! A.S.E.P. berhasil diinstal secara global di:" -ForegroundColor Green
     Write-Host "  $TargetExe" -ForegroundColor White
     Write-Host ""
-    Write-Host "Buka terminal baru (PowerShell atau CMD), lalu jalankan:" -ForegroundColor Cyan
+    Write-Host "Anda bisa langsung menjalankan (atau buka terminal baru):" -ForegroundColor Cyan
     Write-Host "  asep" -ForegroundColor White
     Write-Host "  asep run -u http://localhost:3000" -ForegroundColor White
     Write-Host "  asep rules" -ForegroundColor White
