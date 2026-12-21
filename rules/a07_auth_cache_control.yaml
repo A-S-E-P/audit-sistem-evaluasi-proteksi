@@ -1,0 +1,46 @@
+id: MOD-A07-001
+name: Missing Cache-Control no-store on Authenticated or Session Response
+owasp_category: A07:2021 - Identification and Authentication Failures
+cwe: CWE-613
+cve_references: []
+mitre_attack:
+  - "T1539 - Steal Web Session Cookie"
+  - "T1550.004 - Use Alternate Authentication Material: Web Session Cookie"
+severity: medium
+cvss_score: 5.4
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: auth_cache_control
+remediation:
+  description: |
+    Tambahkan header Cache-Control: no-store, no-cache, must-revalidate pada
+    halaman terautentikasi dan respons yang menetapkan sesi agar data sensitif
+    pengguna tidak tersimpan di cache browser bersama atau proxy perantara.
+  nextjs: |
+    // src/middleware.ts atau Route Handler untuk halaman terautentikasi
+    import { NextResponse } from 'next/server';
+
+    export function middleware() {
+      const res = NextResponse.next();
+      res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.headers.set('Pragma', 'no-cache');
+      return res;
+    }
+  php_laravel: |
+    // app/Http/Middleware/PreventAuthCaching.php
+    public function handle($request, Closure $next)
+    {
+        $response = $next($request);
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        $response->headers->set('Pragma', 'no-cache');
+        return $response;
+    }

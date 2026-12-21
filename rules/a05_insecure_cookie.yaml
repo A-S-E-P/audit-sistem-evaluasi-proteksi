@@ -1,0 +1,47 @@
+id: MOD-A05-002
+name: Insecure Session Cookie Attributes
+owasp_category: A05:2021 - Security Misconfiguration
+cwe: CWE-1004
+cve_references: []
+mitre_attack:
+  - T1539 - Steal Web Session Cookie
+severity: medium
+cvss_score: 5.4
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: cookie_insecure
+remediation:
+  description: |
+    Pastikan semua session cookie memiliki atribut HttpOnly dan SameSite
+    (Lax atau Strict), serta Secure pada koneksi HTTPS, untuk mencegah
+    pencurian sesi melalui XSS (CWE-1004) dan CSRF (CWE-1275).
+  nextjs: |
+    // app/lib/session.ts (Next.js App Router)
+    import { cookies } from 'next/headers';
+
+    export async function setSecureSession(sessionValue: string) {
+      const cookieStore = await cookies();
+      cookieStore.set('session', sessionValue, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
+      });
+    }
+  php_laravel: |
+    // config/session.php
+    return [
+        'secure' => env('SESSION_SECURE_COOKIE', true),
+        'http_only' => true,
+        'same_site' => 'lax',
+        'domain' => env('SESSION_DOMAIN', null),
+    ];

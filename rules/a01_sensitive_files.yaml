@@ -1,0 +1,65 @@
+id: MOD-A01-006
+name: Exposed Environment or Server Configuration File
+owasp_category: A01:2021 - Broken Access Control
+cwe: CWE-538
+cve_references:
+  - CVE-2021-3129
+  - CVE-2019-11510
+mitre_attack:
+  - "T1552.001 - Unsecured Credentials: Credentials In Files"
+severity: critical
+cvss_score: 9.1
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  paths:
+    - "/.env"
+    - "/.htaccess"
+    - "/.git/config"
+  headers: {}
+conditions:
+  - type: status_code_equals
+    status_code: 200
+    body_contains_any:
+      - "APP_KEY="
+      - "DB_PASSWORD="
+      - "RewriteEngine"
+      - "[core]"
+remediation:
+  description: |
+    Blokir akses publik ke file konfigurasi sensitif (/.env, /.htaccess,
+    /.git/config) melalui web server atau middleware dengan respons 403/404.
+    Pastikan file .env tidak tersimpan di dalam document root / folder public.
+  nextjs: |
+    // src/middleware.ts — blokir akses langsung ke file sensitif dengan 403
+    import { NextResponse } from 'next/server';
+    import type { NextRequest } from 'next/server';
+
+    const BLOCKED_PATHS = ['/.env', '/.htaccess', '/.git'];
+
+    export function middleware(req: NextRequest) {
+      const { pathname } = req.nextUrl;
+      if (BLOCKED_PATHS.some((p) => pathname.startsWith(p))) {
+        return new NextResponse('Forbidden', { status: 403 });
+      }
+      return NextResponse.next();
+    }
+
+    // Jangan pernah menyimpan file .env atau .git di dalam folder public/
+  php_laravel: |
+    # .htaccess (Apache) — blokir akses file sensitif
+    <Files ".env">
+        Require all denied
+    </Files>
+    <FilesMatch "^\.git">
+        Require all denied
+    </FilesMatch>
+
+    # Pastikan .env berada di luar document root (folder public/)
+    # Nginx:
+    # location ~ /\.(env|git|htaccess) { deny all; return 404; }

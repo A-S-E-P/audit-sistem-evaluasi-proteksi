@@ -1,0 +1,48 @@
+id: MOD-A06-001
+name: Server or Framework Version Disclosure (Outdated Component Risk)
+owasp_category: A06:2021 - Vulnerable and Outdated Components
+cwe: CWE-1104
+cve_references:
+  - CVE-2021-44228
+  - CVE-2019-11043
+mitre_attack:
+  - "T1592.002 - Gather Victim Host Information: Software"
+  - "T1190 - Exploit Public-Facing Application"
+severity: low
+cvss_score: 5.3
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: header_version_disclosure
+    headers:
+      - "server"
+      - "x-aspnet-version"
+      - "x-generator"
+remediation:
+  description: |
+    Sembunyikan nomor versi web server/framework pada header HTTP (Server,
+    X-AspNet-Version, X-Generator) dan pastikan seluruh dependensi serta
+    komponen pihak ketiga selalu diperbarui menggunakan audit rutin (npm audit / composer audit).
+  nextjs: |
+    // Jalankan audit dependensi secara rutin di CI/CD:
+    // npm audit --audit-level=moderate
+    // Dan sembunyikan versi server pada reverse proxy (Nginx):
+    // server_tokens off;
+  php_laravel: |
+    # Nginx — sembunyikan nomor versi server
+    server_tokens off;
+
+    # Apache (httpd.conf / apache2.conf)
+    ServerTokens Prod
+    ServerSignature Off
+
+    # Audit dependensi PHP secara berkala:
+    # composer audit

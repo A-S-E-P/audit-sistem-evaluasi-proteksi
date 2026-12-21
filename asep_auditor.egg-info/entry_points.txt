@@ -1,0 +1,2 @@
+[console_scripts]
+asep = asep:main

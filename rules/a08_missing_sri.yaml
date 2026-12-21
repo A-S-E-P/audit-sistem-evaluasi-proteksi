@@ -1,0 +1,40 @@
+id: MOD-A08-001
+name: External Script or Stylesheet Without Subresource Integrity (SRI)
+owasp_category: A08:2021 - Software and Data Integrity Failures
+cwe: CWE-829
+cve_references:
+  - CVE-2024-3094
+mitre_attack:
+  - "T1195.002 - Supply Chain Compromise: Compromise Software Supply Chain"
+severity: medium
+cvss_score: 6.1
+cvss_vector: CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:H/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: missing_sri
+remediation:
+  description: |
+    Tambahkan atribut integrity (Subresource Integrity / SRI) dan crossorigin="anonymous"
+    pada setiap tag <script> atau <link rel="stylesheet"> yang dimuat dari CDN atau
+    origin eksternal, atau host aset tersebut secara lokal (self-hosted).
+  nextjs: |
+    // Gunakan self-hosted package (npm) atau tambahkan atribut integrity + crossOrigin:
+    <script
+      src="https://cdn.example.com/lib.min.js"
+      integrity="sha384-BASE64_HASH_DARI_FILE"
+      crossOrigin="anonymous"
+    />
+  php_laravel: |
+    {{-- resources/views/layouts/app.blade.php --}}
+    <script
+      src="https://cdn.example.com/lib.min.js"
+      integrity="sha384-BASE64_HASH_DARI_FILE"
+      crossorigin="anonymous">
+    </script>
+    {{-- Atau bundle aset secara lokal menggunakan Vite (npm run build) --}}

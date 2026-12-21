@@ -1,0 +1,52 @@
+id: MOD-A09-001
+name: Insufficient Request Traceability or Verbose Error Disclosure
+owasp_category: A09:2021 - Security Logging and Monitoring Failures
+cwe: CWE-778
+cve_references: []
+mitre_attack:
+  - "T1562.001 - Impair Defenses: Disable or Modify Tools"
+  - "T1592 - Gather Victim Host Information"
+severity: low
+cvss_score: 4.3
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: logging_and_error_check
+    trace_headers:
+      - "x-request-id"
+      - "x-correlation-id"
+      - "traceparent"
+remediation:
+  description: |
+    Sertakan header korelasi request (X-Request-Id / X-Correlation-Id) untuk
+    audit trail dan investigasi insiden, serta pastikan mode debug (APP_DEBUG)
+    dimatikan di produksi agar stack trace tidak bocor ke pengguna.
+  nextjs: |
+    // src/middleware.ts — tambahkan X-Request-Id untuk korelasi log
+    import { NextResponse } from 'next/server';
+
+    export function middleware() {
+      const res = NextResponse.next();
+      res.headers.set('X-Request-Id', crypto.randomUUID());
+      return res;
+    }
+  php_laravel: |
+    // .env (produksi)
+    APP_DEBUG=false
+
+    // app/Http/Middleware/RequestCorrelationId.php
+    public function handle($request, Closure $next)
+    {
+        $requestId = $request->header('X-Request-Id') ?: (string) \Illuminate\Support\Str::uuid();
+        $response = $next($request);
+        $response->headers->set('X-Request-Id', $requestId);
+        return $response;
+    }

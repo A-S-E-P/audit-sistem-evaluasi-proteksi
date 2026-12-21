@@ -1,0 +1,55 @@
+id: MOD-A04-001
+name: Missing Rate-Limiting Protection Headers
+owasp_category: A04:2021 - Insecure Design
+cwe: CWE-799
+cve_references: []
+mitre_attack:
+  - T1110 - Brute Force
+  - T1499 - Endpoint Denial of Service
+severity: low
+cvss_score: 5.3
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L
+scan_mode: passive
+applicable_contexts:
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: header_any_missing
+    headers:
+      - "x-ratelimit-limit"
+      - "ratelimit-limit"
+      - "retry-after"
+remediation:
+  description: |
+    Terapkan pembatasan laju permintaan (rate limiting) pada endpoint API dan
+    autentikasi untuk mencegah brute-force, credential stuffing, serta penyalahgunaan
+    sumber daya server, dan sertakan header RateLimit standar.
+  nextjs: |
+    // Contoh rate limiting di API Route / Middleware (mis. Upstash Ratelimit)
+    import { Ratelimit } from '@upstash/ratelimit';
+    import { Redis } from '@upstash/redis';
+
+    const ratelimit = new Ratelimit({
+      redis: Redis.fromEnv(),
+      limiter: Ratelimit.slidingWindow(60, '1 m'),
+    });
+
+    export async function GET(req: Request) {
+      const ip = req.headers.get('x-forwarded-for') ?? 'anonymous';
+      const { success, limit, remaining } = await ratelimit.limit(ip);
+      if (!success) {
+        return new Response('Too Many Requests', { status: 429 });
+      }
+      return Response.json({ ok: true }, {
+        headers: { 'X-RateLimit-Limit': String(limit), 'X-RateLimit-Remaining': String(remaining) },
+      });
+    }
+  php_laravel: |
+    // routes/api.php — gunakan throttle middleware bawaan Laravel
+    Route::middleware(['throttle:60,1'])->group(function () {
+        Route::get('/data', [ApiController::class, 'index']);
+    });

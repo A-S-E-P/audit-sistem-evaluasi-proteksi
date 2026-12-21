@@ -1,0 +1,43 @@
+id: MOD-A05-003
+name: Technology Stack Disclosure via X-Powered-By
+owasp_category: A05:2021 - Security Misconfiguration
+cwe: CWE-497
+cve_references: []
+mitre_attack:
+  - "T1592.002 - Gather Victim Host Information: Software"
+severity: low
+cvss_score: 3.1
+cvss_vector: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: header_present
+    header: "x-powered-by"
+remediation:
+  description: |
+    Sembunyikan header X-Powered-By agar stack teknologi yang digunakan tidak
+    bocor kepada penyerang dan mengurangi permukaan fingerprinting target.
+  nextjs: |
+    // next.config.mjs — cara resmi menonaktifkan header X-Powered-By di Next.js
+    /** @type {import('next').NextConfig} */
+    const nextConfig = {
+      poweredByHeader: false,
+    };
+
+    export default nextConfig;
+  php_laravel: |
+    # php.ini
+    expose_php = Off
+
+    # .htaccess (Apache)
+    Header always unset X-Powered-By
+
+    # Laravel middleware
+    // $response->headers->remove('X-Powered-By');

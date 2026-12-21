@@ -1,0 +1,53 @@
+id: MOD-A05-005
+name: Permissive CORS Policy
+owasp_category: A05:2021 - Security Misconfiguration
+cwe: CWE-942
+cve_references: []
+mitre_attack:
+  - T1189 - Drive-by Compromise
+  - T1539 - Steal Web Session Cookie
+severity: high
+cvss_score: 7.5
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+scan_mode: passive
+applicable_contexts:
+  - json_api
+  - web_service
+request:
+  method: OPTIONS
+  path: "/api"
+  headers:
+    Origin: "https://audit-origin-check.example"
+conditions:
+  - type: cors_wildcard_or_reflect
+remediation:
+  description: |
+    Batasi Access-Control-Allow-Origin hanya ke origin tepercaya. Jangan
+    menggunakan wildcard (*) atau merefleksikan Origin sembarangan bersama
+    Access-Control-Allow-Credentials: true.
+  nextjs: |
+    // next.config.mjs
+    export default {
+      async headers() {
+        return [
+          {
+            source: "/api/:path*",
+            headers: [
+              { key: "Access-Control-Allow-Origin", value: "https://app.example.com" },
+              { key: "Access-Control-Allow-Credentials", value: "true" },
+              { key: "Access-Control-Allow-Methods", value: "GET, POST, PUT, DELETE, OPTIONS" },
+              { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization" },
+            ],
+          },
+        ];
+      },
+    };
+  php_laravel: |
+    // config/cors.php
+    return [
+        'paths' => ['api/*', 'sanctum/csrf-cookie'],
+        'allowed_methods' => ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        'allowed_origins' => ['https://app.example.com'],
+        'allowed_headers' => ['Content-Type', 'Authorization'],
+        'supports_credentials' => true,
+    ];

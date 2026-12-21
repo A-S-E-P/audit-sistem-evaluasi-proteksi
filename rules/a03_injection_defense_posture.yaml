@@ -1,0 +1,33 @@
+id: MOD-A03-001
+name: Missing Client-Side Injection Defense Controls (HTML Forms & Strict Script CSP)
+owasp_category: A03:2021 - Injection
+cwe: CWE-79
+cve_references:
+  - CVE-2020-11023
+mitre_attack:
+  - "T1059.007 - Command and Scripting Interpreter: JavaScript"
+  - "T1189 - Drive-by Compromise"
+severity: medium
+cvss_score: 6.1
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: injection_defense_posture
+remediation:
+  description: |
+    Halaman memiliki form input atau inline event handler HTML tanpa
+    Content-Security-Policy script-src yang ketat (tanpa 'unsafe-inline').
+    Terapkan auto-escaping output, hindari inline event handler, dan aktifkan
+    CSP script-src berbasis nonce/hash sebagai lapisan pertahanan terhadap injeksi.
+  nextjs: |
+    // Hindari dangerouslySetInnerHTML dan terapkan CSP dengan nonce pada middleware.ts:
+    // Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-<random>';
+  php_laravel: |
+    {{-- Gunakan escaping bawaan Blade {{ $input }} dan hindari {!! $input !!} --}}
+    {{-- Tambahkan header CSP script-src ketat tanpa 'unsafe-inline' pada middleware --}}

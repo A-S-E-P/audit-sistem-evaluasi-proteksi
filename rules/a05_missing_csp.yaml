@@ -1,0 +1,50 @@
+id: MOD-A05-001
+name: Missing or Weak Content-Security-Policy Header
+owasp_category: A05:2021 - Security Misconfiguration
+cwe: CWE-693
+cve_references: []
+mitre_attack:
+  - "T1059.007 - Command and Scripting Interpreter: JavaScript"
+  - "T1189 - Drive-by Compromise"
+severity: medium
+cvss_score: 5.3
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: csp_missing_or_weak
+remediation:
+  description: |
+    Tambahkan header Content-Security-Policy untuk membatasi sumber skrip,
+    style, dan resource eksternal yang boleh dijalankan browser. Sertakan
+    direktif frame-ancestors sebagai pelindung tambahan terhadap clickjacking.
+  nextjs: |
+    // next.config.mjs
+    const securityHeaders = [
+      {
+        key: "Content-Security-Policy",
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none';",
+      },
+    ];
+
+    export default {
+      async headers() {
+        return [{ source: "/:path*", headers: securityHeaders }];
+      },
+    };
+  php_laravel: |
+    // app/Http/Middleware/AddSecurityHeaders.php
+    public function handle($request, Closure $next)
+    {
+        $response = $next($request);
+        $response->headers->set(
+            'Content-Security-Policy',
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none';"
+        );
+        return $response;
+    }

@@ -1,0 +1,47 @@
+Metadata-Version: 2.4
+Name: asep-auditor
+Version: 1.0.0
+Summary: A.S.E.P. — Audit Sistem & Evaluasi Proteksi (Context-Aware Web Security Auditor CLI)
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: httpx>=0.27.0
+Requires-Dist: PyYAML>=6.0.1
+Requires-Dist: beautifulsoup4>=4.12.0
+
+# A.S.E.P. — Audit Sistem & Evaluasi Proteksi (CLI)
+
+**A.S.E.P.** adalah *Context-Aware Web Security Auditor* berbasis **Command-Line Interface (CLI)** yang ditulis dengan Python untuk menganalisis konfigurasi keamanan dan proteksi aplikasi web secara defensif dan non-intrusif mengacu pada 5 standar keamanan:
+
+- **OWASP Top 10:2021** (cakupan penuh 10/10 kategori `A01`–`A10`)
+- **CWE** (Common Weakness Enumeration)
+- **CVSS v3.1** (kalkulator Base Score resmi FIRST.org)
+- **MITRE ATT&CK** (pemetaan teknik & taktik eksposur)
+- **CVE** (referensi kerentanan terkait + tautan NVD)
+
+## Instalasi Command Global (`asep`)
+
+```bash
+pip install -e .
+```
+
+## Penggunaan Langsung di Terminal
+
+```bash
+# 1. Jalankan audit ke target
+asep run -u http://localhost:3000
+
+# 2. Audit terautentikasi + ekspor laporan JSON & Markdown
+asep run -u http://localhost:3000/dashboard --cookie "session=abc" -o laporan.json -m laporan.md
+asep run -u http://localhost:8000/api --bearer "<token>"
+
+# 3. Lihat semua modul YAML aktif (17 modul · 10/10 OWASP Top 10:2021)
+asep rules
+asep rules --owasp A05
+
+# 4. Lihat riwayat audit & detail laporan tersimpan
+asep history
+asep show <8-karakter-scan-id> -m laporan.md
+
+# 5. Hapus riwayat audit
+asep delete <8-karakter-scan-id>
+```

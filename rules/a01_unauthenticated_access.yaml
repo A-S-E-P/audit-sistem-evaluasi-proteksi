@@ -1,0 +1,46 @@
+id: MOD-A01-007
+name: "Broken Access Control: Unauthenticated Endpoint Access"
+owasp_category: A01:2021 - Broken Access Control
+cwe: CWE-284
+cve_references:
+  - CVE-2023-23397
+  - CVE-2022-22965
+mitre_attack:
+  - T1190 - Exploit Public-Facing Application
+  - T1078 - Valid Accounts
+severity: high
+cvss_score: 7.5
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+scan_mode: differential_auth
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: differential_auth_bypass
+remediation:
+  description: |
+    Pastikan endpoint yang memerlukan autentikasi memvalidasi sesi atau token
+    secara ketat di sisi server pada setiap request, dan mengembalikan status
+    401 Unauthorized atau redirect ke halaman login jika kredensial tidak ada.
+  nextjs: |
+    // src/middleware.ts
+    import { NextResponse } from 'next/server';
+    import type { NextRequest } from 'next/server';
+
+    export function middleware(req: NextRequest) {
+      const session = req.cookies.get('session');
+      if (!session && req.nextUrl.pathname.startsWith('/dashboard')) {
+        return NextResponse.redirect(new URL('/login', req.url));
+      }
+      return NextResponse.next();
+    }
+  php_laravel: |
+    // routes/web.php atau routes/api.php
+    Route::middleware(['auth:sanctum'])->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index']);
+    });

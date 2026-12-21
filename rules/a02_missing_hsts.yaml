@@ -1,0 +1,54 @@
+id: MOD-A02-001
+name: Missing Strict-Transport-Security (HSTS) Header
+owasp_category: A02:2021 - Cryptographic Failures
+cwe: CWE-319
+cve_references:
+  - CVE-2020-8554
+mitre_attack:
+  - T1557 - Adversary-in-the-Middle
+  - T1040 - Network Sniffing
+severity: medium
+cvss_score: 6.5
+cvss_vector: CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: header_missing
+    header: "strict-transport-security"
+remediation:
+  description: |
+    Aktifkan header HTTP Strict-Transport-Security (HSTS) agar browser selalu
+    berkomunikasi melalui HTTPS terenkripsi dan mencegah serangan SSL stripping
+    atau downgrade ke HTTP polos (CWE-319).
+  nextjs: |
+    // next.config.mjs
+    const securityHeaders = [
+      {
+        key: "Strict-Transport-Security",
+        value: "max-age=31536000; includeSubDomains; preload",
+      },
+    ];
+
+    export default {
+      async headers() {
+        return [{ source: "/:path*", headers: securityHeaders }];
+      },
+    };
+  php_laravel: |
+    // app/Http/Middleware/AddSecurityHeaders.php
+    public function handle($request, Closure $next)
+    {
+        $response = $next($request);
+        $response->headers->set(
+            'Strict-Transport-Security',
+            'max-age=31536000; includeSubDomains; preload'
+        );
+        return $response;
+    }

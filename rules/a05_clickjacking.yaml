@@ -1,0 +1,45 @@
+id: MOD-A05-004
+name: Missing Anti-Clickjacking Protection X-Frame-Options
+owasp_category: A05:2021 - Security Misconfiguration
+cwe: CWE-1021
+cve_references: []
+mitre_attack:
+  - T1185 - Browser Session Hijacking
+severity: medium
+cvss_score: 4.7
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: anti_clickjacking
+remediation:
+  description: |
+    Sediakan proteksi anti-clickjacking melalui header X-Frame-Options
+    atau Content-Security-Policy frame-ancestors agar halaman tidak dapat
+    di-embed di dalam iframe oleh situs berbahaya.
+  nextjs: |
+    // next.config.mjs
+    const securityHeaders = [
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none';" },
+    ];
+
+    export default {
+      async headers() {
+        return [{ source: "/:path*", headers: securityHeaders }];
+      },
+    };
+  php_laravel: |
+    // app/Http/Middleware/AddSecurityHeaders.php
+    public function handle($request, Closure $next)
+    {
+        $response = $next($request);
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none';");
+        return $response;
+    }

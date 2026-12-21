@@ -1,0 +1,55 @@
+id: MOD-A05-006
+name: Missing Browser Hardening Security Headers
+owasp_category: A05:2021 - Security Misconfiguration
+cwe: CWE-693
+cve_references: []
+mitre_attack:
+  - "T1189 - Drive-by Compromise"
+  - "T1592 - Gather Victim Host Information"
+severity: low
+cvss_score: 3.7
+cvss_vector: CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N
+scan_mode: passive
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: security_headers_missing
+    headers:
+      - "x-content-type-options"
+      - "referrer-policy"
+      - "permissions-policy"
+remediation:
+  description: |
+    Tambahkan header hardening browser standar: X-Content-Type-Options: nosniff
+    (mencegah MIME-type sniffing), Referrer-Policy: strict-origin-when-cross-origin
+    (mencegah kebocoran URL sensitif lewat Referer), dan Permissions-Policy
+    (membatasi akses kamera, mikrofon, dan geolokasi).
+  nextjs: |
+    // next.config.mjs
+    const securityHeaders = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    ];
+
+    export default {
+      async headers() {
+        return [{ source: "/:path*", headers: securityHeaders }];
+      },
+    };
+  php_laravel: |
+    // app/Http/Middleware/AddSecurityHeaders.php
+    public function handle($request, Closure $next)
+    {
+        $response = $next($request);
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        return $response;
+    }
