@@ -20,11 +20,14 @@ OWASP_TOP_10_2021 = [
 ]
 
 CWE_NAMES: dict[str, str] = {
+    "CWE-22": "Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)",
     "CWE-79": "Improper Neutralization of Input During Web Page Generation (XSS)",
+    "CWE-89": "Improper Neutralization of Special Elements used in an SQL Command (SQLi)",
     "CWE-284": "Improper Access Control",
     "CWE-319": "Cleartext Transmission of Sensitive Information",
     "CWE-497": "Exposure of Sensitive System Information to an Unauthorized Control Sphere",
     "CWE-538": "Insertion of Sensitive Information into Externally-Accessible File or Directory",
+    "CWE-601": "URL Redirection to Untrusted Site (Open Redirect)",
     "CWE-613": "Insufficient Session Expiration / Session Cache Exposure",
     "CWE-693": "Protection Mechanism Failure",
     "CWE-778": "Insufficient Logging",
@@ -41,6 +44,7 @@ MITRE_TACTICS: dict[str, str] = {
     "T1040": "Credential Access / Discovery",
     "T1059": "Execution",
     "T1078": "Initial Access / Persistence",
+    "T1083": "Discovery",
     "T1090": "Command and Control",
     "T1110": "Credential Access",
     "T1185": "Collection",
@@ -53,6 +57,7 @@ MITRE_TACTICS: dict[str, str] = {
     "T1552": "Credential Access",
     "T1557": "Credential Access / Collection",
     "T1562": "Defense Evasion",
+    "T1566": "Initial Access",
     "T1592": "Reconnaissance",
 }
 

@@ -1,0 +1,74 @@
+id: MOD-A10-001
+name: Potential Server-Side Request Forgery (SSRF)
+owasp_category: A10:2021 - Server-Side Request Forgery (SSRF)
+cwe: CWE-918
+cve_references:
+  - CVE-2021-26855
+  - CVE-2017-9506
+mitre_attack:
+  - T1190 - Exploit Public-Facing Application
+  - T1090 - Proxy
+severity: high
+cvss_score: 8.6
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:N
+scan_mode: active_fuzz
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: active_fuzz_ssrf
+    payloads:
+      - "https://ssrf-audit.local/probe"
+    ssrf_params:
+      - "url"
+      - "uri"
+      - "webhook"
+      - "endpoint"
+      - "fetch"
+      - "proxy"
+      - "callback"
+      - "dest"
+    error_patterns:
+      - "ssrf-audit\\.local"
+      - "getaddrinfo"
+      - "Name or service not known"
+      - "nodename nor servname"
+      - "cURL error 6"
+      - "Could not resolve host"
+      - "ENOTFOUND"
+remediation:
+  description: |
+    Jangan mengizinkan server mengambil URL yang berasal langsung dari input
+    pengguna tanpa validasi ketat. Gunakan whitelist domain/skema (hanya HTTPS),
+    blokir rentang IP privat/loopback/link-local setelah resolusi DNS, dan
+    nonaktifkan HTTP redirect pada outbound client.
+  nextjs: |
+    // Validasi URL sebelum server-side fetch
+    const ALLOWED_HOSTS = new Set(['api.trusted-partner.com']);
+
+    export async function safeFetch(rawUrl: string) {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) {
+        throw new Error('URL tujuan tidak diizinkan');
+      }
+      return fetch(parsed.toString(), { redirect: 'error' });
+    }
+  php_laravel: |
+    // Validasi domain & blokir IP privat sebelum Http::get()
+    $url = $request->input('url');
+    $host = parse_url($url, PHP_URL_HOST);
+    $allowedHosts = ['api.trusted-partner.com'];
+
+    if (!$host || !in_array($host, $allowedHosts, true)) {
+        abort(403, 'Host tujuan tidak diizinkan');
+    }
+
+    $ip = gethostbyname($host);
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        abort(403, 'Akses ke jaringan internal ditolak');
+    }

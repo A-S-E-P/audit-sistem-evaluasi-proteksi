@@ -1,0 +1,62 @@
+id: MOD-A03-002
+name: SQL Injection via Error Disclosure
+owasp_category: A03:2021 - Injection
+cwe: CWE-89
+cve_references:
+  - CVE-2023-34362
+  - CVE-2022-26134
+mitre_attack:
+  - T1190 - Exploit Public-Facing Application
+severity: critical
+cvss_score: 9.1
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+scan_mode: active_fuzz
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: active_fuzz_sqli_error
+    payloads:
+      - "'"
+      - '"'
+      - "1' OR '1'='1"
+      - "1\" OR \"1\"=\"1"
+    error_patterns:
+      - "SQLSTATE\\["
+      - "You have an error in your SQL syntax"
+      - "Warning:\\s*mysql_"
+      - "PostgreSQL.*ERROR"
+      - "ORA-\\d{5}"
+      - "PDOException"
+      - "SQLite3::OperationalError"
+remediation:
+  description: |
+    Jangan pernah menyatukan input pengguna langsung ke dalam string query
+    SQL. Gunakan prepared statements / parameterized queries di semua lapisan
+    aplikasi serta nonaktifkan pesan error database mentah di produksi.
+  nextjs: |
+    // Gunakan ORM / query builder dengan parameter binding (Prisma / Drizzle)
+    import { prisma } from '@/lib/prisma';
+
+    export async function GET(req: Request) {
+      const { searchParams } = new URL(req.url);
+      const id = searchParams.get('id');
+      if (!id) return new Response('Bad Request', { status: 400 });
+      const user = await prisma.user.findUnique({ where: { id } });
+      return Response.json(user);
+    }
+  php_laravel: |
+    // Eloquent (parameterized otomatis):
+    $user = User::where('id', $id)->first();
+
+    // PDO dengan prepared statement:
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id');
+    $stmt->execute(['id' => $id]);
+    $user = $stmt->fetch();
+
+    // Hindari: DB::select("SELECT * FROM users WHERE id = $id");

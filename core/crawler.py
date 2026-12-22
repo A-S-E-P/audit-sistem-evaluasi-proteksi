@@ -12,6 +12,8 @@ from urllib.parse import parse_qs, urljoin, urlparse, urlunparse
 import httpx
 from bs4 import BeautifulSoup
 
+from core.version import __version__
+
 STATIC_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".css", ".js", ".svg",
     ".ico", ".woff", ".woff2", ".ttf", ".eot", ".pdf", ".zip", ".gz",
@@ -105,7 +107,7 @@ class WebCrawler:
         return targets
 
     async def crawl(self) -> dict:
-        headers = {"User-Agent": "ASEP-Auditor/1.0"}
+        headers = {"User-Agent": f"ASEP-Auditor/{__version__}"}
         headers.update(self.custom_headers)
         queue: list[tuple[str, int]] = [(self.base_url, 0)]
 

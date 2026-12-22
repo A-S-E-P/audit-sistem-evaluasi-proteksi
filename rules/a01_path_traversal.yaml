@@ -1,0 +1,66 @@
+id: MOD-A01-008
+name: Path Traversal (Directory Traversal)
+owasp_category: A01:2021 - Broken Access Control
+cwe: CWE-22
+cve_references:
+  - CVE-2021-41773
+  - CVE-2021-42013
+mitre_attack:
+  - T1083 - File and Directory Discovery
+  - T1190 - Exploit Public-Facing Application
+severity: high
+cvss_score: 7.5
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+scan_mode: active_fuzz
+applicable_contexts:
+  - html_frontend
+  - json_api
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: active_fuzz_path_traversal
+    payloads:
+      - "../../../../etc/passwd"
+      - "..\\..\\..\\..\\windows\\win.ini"
+      - "../../../etc/passwd"
+    file_signatures:
+      - "root:x:0:0:"
+      - "[extensions]"
+      - "[fonts]"
+remediation:
+  description: |
+    Validasi dan sanitisasi input path sebelum digunakan dalam operasi
+    sistem file. Gunakan whitelist nama file dan pastikan path hasil
+    resolusi (realpath) tidak keluar dari direktori yang diizinkan.
+  nextjs: |
+    // app/api/files/route.ts
+    import * as path from 'path';
+
+    export async function GET(req: Request) {
+      const { searchParams } = new URL(req.url);
+      const file = searchParams.get('file');
+      if (!file) return new Response('Missing file param', { status: 400 });
+
+      const safeName = path.basename(file);
+      const allowed = ['document.txt', 'image.png'];
+      if (!allowed.includes(safeName)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      return Response.json({ file: safeName });
+    }
+  php_laravel: |
+    // Gunakan basename(), whitelist, dan verifikasi realpath()
+    $file = basename($request->input('file', ''));
+    $allowed = ['document.txt', 'image.png'];
+    if (!in_array($file, $allowed, true)) {
+        abort(403, 'File tidak diizinkan');
+    }
+
+    $baseDir = realpath(storage_path('app/public'));
+    $fullPath = realpath($baseDir . DIRECTORY_SEPARATOR . $file);
+    if (!$fullPath || !str_starts_with($fullPath, $baseDir)) {
+        abort(403, 'Path tidak valid');
+    }

@@ -6,6 +6,7 @@ import os
 import sqlite3
 from typing import Any, Dict, List, Optional
 
+
 def _resolve_db_path() -> str:
     """Simpan database riwayat di direktori user (~/.asep) agar persisten
     saat A.S.E.P. dijalankan sebagai binary standalone (PyInstaller)."""
@@ -105,17 +106,54 @@ def get_scans(limit: int = 50) -> List[Dict[str, Any]]:
         conn.close()
 
 
-def get_scan(scan_id: str) -> Optional[Dict[str, Any]]:
+def get_latest_scan() -> Optional[Dict[str, Any]]:
     init_db()
     conn = get_connection()
     try:
-        # Mendukung lookup exact maupun prefix scan_id (mis. 8 karakter pertama)
-        row = conn.execute("SELECT * FROM scans WHERE scan_id = ?", (scan_id,)).fetchone()
-        if not row:
-            row = conn.execute(
-                "SELECT * FROM scans WHERE scan_id LIKE ? ORDER BY created_at DESC LIMIT 1",
-                (f"{scan_id}%",),
-            ).fetchone()
+        row = conn.execute(
+            "SELECT * FROM scans ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_scan(scan_id: str) -> Optional[Dict[str, Any]]:
+    """Lookup scan berdasarkan:
+    - 'latest' atau '1' (scan terbaru)
+    - nomor urut 1..N sesuai urutan `asep history`
+    - scan_id lengkap atau prefix (mis. 8 karakter pertama)
+    """
+    init_db()
+    ref = (scan_id or "").strip()
+    if not ref:
+        return None
+    conn = get_connection()
+    try:
+        if ref.lower() == "latest":
+            row = conn.execute("SELECT * FROM scans ORDER BY created_at DESC LIMIT 1").fetchone()
+            return dict(row) if row else None
+
+        # Lookup exact atau prefix terlebih dahulu
+        row = conn.execute("SELECT * FROM scans WHERE scan_id = ?", (ref,)).fetchone()
+        if row:
+            return dict(row)
+
+        # Jika berupa angka kecil (mis. 1, 2, 3), anggap nomor urut pada daftar history
+        if ref.isdigit():
+            idx = int(ref)
+            if idx >= 1:
+                row = conn.execute(
+                    "SELECT * FROM scans ORDER BY created_at DESC LIMIT 1 OFFSET ?",
+                    (idx - 1,),
+                ).fetchone()
+                if row:
+                    return dict(row)
+
+        row = conn.execute(
+            "SELECT * FROM scans WHERE scan_id LIKE ? ORDER BY created_at DESC LIMIT 1",
+            (f"{ref}%",),
+        ).fetchone()
         return dict(row) if row else None
     finally:
         conn.close()

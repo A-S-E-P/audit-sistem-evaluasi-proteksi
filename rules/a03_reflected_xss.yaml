@@ -1,0 +1,48 @@
+id: MOD-A03-001
+name: Reflected Cross-Site Scripting (XSS)
+owasp_category: A03:2021 - Injection
+cwe: CWE-79
+cve_references:
+  - CVE-2020-11023
+  - CVE-2022-24785
+mitre_attack:
+  - "T1059.007 - Command and Scripting Interpreter: JavaScript"
+  - "T1189 - Drive-by Compromise"
+severity: high
+cvss_score: 7.1
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+scan_mode: active_fuzz
+applicable_contexts:
+  - html_frontend
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: active_fuzz_reflected_xss
+    payloads:
+      - "<sec_audit_xss_probe>"
+      - '"><sec_audit_xss>'
+    reflect_check: raw
+remediation:
+  description: |
+    Selalu escape output yang dirender dari input pengguna agar tidak dapat
+    mengeksekusi skrip berbahaya di browser korban. Gunakan auto-escaping
+    bawaan framework dan hindari innerHTML atau dangerouslySetInnerHTML
+    dengan data yang tidak dipercaya.
+  nextjs: |
+    // Next.js / React otomatis melakukan escaping pada JSX:
+    // Berbahaya:
+    <div dangerouslySetInnerHTML={{ __html: userInput }} />
+    // Aman:
+    <div>{userInput}</div>
+
+    // Jika perlu render HTML, sanitasi dengan DOMPurify dan aktifkan CSP (MOD-A05-001).
+  php_laravel: |
+    {{-- Blade otomatis melakukan escaping HTML: --}}
+    {{ $userInput }}
+
+    {{-- Hindari {!! $userInput !!} kecuali sudah disanitasi (mis. HTMLPurifier) --}}
+    use HTMLPurifier;
+    $purifier = new HTMLPurifier();
+    $safeHtml = $purifier->purify($userInput);

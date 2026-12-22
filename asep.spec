@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['D:/my/rzqiiqmal_/Semester 7/custom-scanner/asep/asep.py'],
+    ['D:/my/rzqiiqmal_/Semester 7/Audit-Sistem-Evaluasi-Proteksi/asep.py'],
     pathex=[],
     binaries=[],
-    datas=[('D:/my/rzqiiqmal_/Semester 7/custom-scanner/asep/rules', 'rules')],
+    datas=[('D:/my/rzqiiqmal_/Semester 7/Audit-Sistem-Evaluasi-Proteksi/rules', 'rules')],
     hiddenimports=['yaml', 'bs4', 'httpx'],
     hookspath=[],
     hooksconfig={},

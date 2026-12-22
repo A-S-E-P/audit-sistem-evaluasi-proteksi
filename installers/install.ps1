@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installer Global A.S.E.P. untuk Windows (PowerShell & CMD) — One-Line Installer!
+  Installer Global A.S.E.P. untuk Windows (PowerShell & CMD) - One-Line Installer!
 .DESCRIPTION
   Mengunduh (atau menyalin) binary standalone asep.exe ke %LOCALAPPDATA%\ASEP\bin\asep.exe
   dan menambahkannya ke User PATH sehingga perintah `asep` bisa dijalankan secara global
@@ -33,7 +33,7 @@ $TmpExe      = Join-Path $env:TEMP ("asep-install-" + [Guid]::NewGuid().ToString
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  A.S.E.P. — Installer Global Windows (PowerShell & CMD)  " -ForegroundColor White
+Write-Host "  A.S.E.P. - Installer Global Windows (PowerShell & CMD)  " -ForegroundColor White
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -47,10 +47,28 @@ if (-not $BinaryPath -and $MyInvocation.MyCommand.Path) {
     }
 }
 
+function Install-BinaryFile {
+    param([string]$Source, [string]$Dest)
+    $BackupExe = "$Dest.old"
+    if (Test-Path $BackupExe) {
+        Remove-Item -Path $BackupExe -Force -ErrorAction SilentlyContinue
+    }
+    try {
+        Copy-Item -Path $Source -Destination $Dest -Force
+    } catch {
+        if (Test-Path $Dest) {
+            Move-Item -Path $Dest -Destination $BackupExe -Force
+            Copy-Item -Path $Source -Destination $Dest -Force
+        } else {
+            throw
+        }
+    }
+}
+
 try {
     if ($BinaryPath -and (Test-Path $BinaryPath)) {
         Write-Host "[1/3] Menyalin binary standalone lokal dari: $BinaryPath" -ForegroundColor Gray
-        Copy-Item -Path $BinaryPath -Destination $TargetExe -Force
+        Install-BinaryFile -Source $BinaryPath -Dest $TargetExe
     } else {
         $CandidateUrls = @()
         if ($DownloadUrl) {
@@ -91,7 +109,7 @@ try {
             throw "Gagal mengunduh binary asep.exe yang valid dari GitHub."
         }
 
-        Move-Item -Path $TmpExe -Destination $TargetExe -Force
+        Install-BinaryFile -Source $TmpExe -Dest $TargetExe
     }
 } finally {
     if (Test-Path $TmpExe) {

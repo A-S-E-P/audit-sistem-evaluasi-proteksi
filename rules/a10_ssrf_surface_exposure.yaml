@@ -1,4 +1,4 @@
-id: MOD-A10-001
+id: MOD-A10-002
 name: Potential SSRF Attack Surface (URL-Accepting Parameters Discovered)
 owasp_category: A10:2021 - Server-Side Request Forgery (SSRF)
 cwe: CWE-918

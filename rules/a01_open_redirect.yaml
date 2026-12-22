@@ -1,0 +1,63 @@
+id: MOD-A01-009
+name: Open Redirect
+owasp_category: A01:2021 - Broken Access Control
+cwe: CWE-601
+cve_references:
+  - CVE-2023-24488
+  - CVE-2020-11022
+mitre_attack:
+  - "T1566.002 - Phishing: Spearphishing Link"
+severity: medium
+cvss_score: 6.1
+cvss_vector: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+scan_mode: active_fuzz
+applicable_contexts:
+  - html_frontend
+  - web_service
+request:
+  method: GET
+  path: "/"
+  headers: {}
+conditions:
+  - type: active_fuzz_open_redirect
+    payloads:
+      - "https://evil-audit.local"
+    redirect_params:
+      - "redirect"
+      - "next"
+      - "url"
+      - "return"
+      - "callback"
+      - "dest"
+remediation:
+  description: |
+    Jangan langsung mengarahkan pengguna ke URL yang diberikan melalui
+    parameter input tanpa validasi. Gunakan relative path atau whitelist
+    domain tujuan sebelum mengirim response redirect.
+  nextjs: |
+    // src/middleware.ts
+    import { NextResponse } from 'next/server';
+    import type { NextRequest } from 'next/server';
+
+    export function middleware(req: NextRequest) {
+      const redirectTo = req.nextUrl.searchParams.get('next') || '/';
+      if (redirectTo.startsWith('/') && !redirectTo.startsWith('//')) {
+        return NextResponse.next();
+      }
+      return NextResponse.redirect(new URL('/', req.url));
+    }
+  php_laravel: |
+    // Validasi tujuan redirect hanya ke host yang diizinkan
+    $redirect = $request->input('next', '/');
+    $allowedHosts = [request()->getHost()];
+
+    if (filter_var($redirect, FILTER_VALIDATE_URL)) {
+        $host = parse_url($redirect, PHP_URL_HOST);
+        if (!in_array($host, $allowedHosts, true)) {
+            return redirect('/');
+        }
+    } elseif (!str_starts_with($redirect, '/') || str_starts_with($redirect, '//')) {
+        return redirect('/');
+    }
+
+    return redirect($redirect);

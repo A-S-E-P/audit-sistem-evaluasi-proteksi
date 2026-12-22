@@ -14,6 +14,8 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from core.version import __version__
+
 REDIRECT_STATUSES = {301, 302, 307, 308}
 LOGIN_PATHS = ("/login", "/auth", "/signin", "/sign-in", "/masuk", "/sso")
 
@@ -43,7 +45,7 @@ class TargetProfile:
 async def _merge_headers(
     custom_headers: dict[str, str] | None, extra: dict[str, str] | None = None
 ) -> dict[str, str]:
-    merged: dict[str, str] = {"User-Agent": "ASEP-Auditor/1.0"}
+    merged: dict[str, str] = {"User-Agent": f"ASEP-Auditor/{__version__}"}
     if custom_headers:
         merged.update(custom_headers)
     if extra:

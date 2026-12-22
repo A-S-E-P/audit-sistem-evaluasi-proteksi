@@ -1,4 +1,4 @@
-id: MOD-A03-001
+id: MOD-A03-003
 name: Missing Client-Side Injection Defense Controls (HTML Forms & Strict Script CSP)
 owasp_category: A03:2021 - Injection
 cwe: CWE-79

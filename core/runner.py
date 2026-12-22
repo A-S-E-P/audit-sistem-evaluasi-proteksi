@@ -1,8 +1,12 @@
 """Audit Runner — A.S.E.P. (Audit Sistem & Evaluasi Proteksi).
 
-Mesin evaluasi defensif non-intrusif berbasis YAML untuk seluruh 10/10
-kategori OWASP Top 10:2021 dengan kalkulasi CVSS v3.1 resmi, pemetaan
-CWE, MITRE ATT&CK, dan referensi CVE.
+Mesin evaluasi keamanan web berbasis YAML yang menggabungkan seluruh fitur:
+- Passive Security Configuration Audit (OWASP Top 10:2021)
+- Surface Discovery & Passive Parameter Analysis
+- Differential Access Control Check (auth vs unauth)
+- Active Fuzzing / DAST (XSS, SQLi Error, Path Traversal, Open Redirect, SSRF)
+- Anti-False Positive Baseline 404 & Baseline Error Comparison
+- Kalkulasi CVSS v3.1 resmi, CWE, CVE, MITRE ATT&CK & Security Scoring (0–100)
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from bs4 import BeautifulSoup
 
 from core.crawler import WebCrawler
 from core.standards import calculate_cvss_v31
+from core.version import __version__
 
 SEVERITY_PENALTY = {
     "critical": 25,
@@ -31,6 +36,33 @@ SEVERITY_PENALTY = {
 }
 
 CORS_TEST_ORIGIN = "https://audit-origin-check.example"
+EVIL_ORIGIN = "https://evil-audit.local"
+SSRF_MARKER_HOST = "ssrf-audit.local"
+REDIRECT_STATUSES = {301, 302, 307, 308}
+
+FALLBACK_PARAMS = ["q", "search", "id", "redirect", "next", "file", "url"]
+
+SQL_ERROR_PATTERNS = [
+    r"SQLSTATE\[",
+    r"You have an error in your SQL syntax",
+    r"Warning:\s*mysql_",
+    r"PostgreSQL.*ERROR",
+    r"ORA-\d{5}",
+    r"PDOException",
+    r"SQLite3::OperationalError",
+]
+
+PATH_TRAVERSAL_SIGNATURES = ["root:x:0:0:", "[extensions]", "[fonts]"]
+
+SSRF_ERROR_PATTERNS = [
+    r"ssrf-audit\.local",
+    r"getaddrinfo",
+    r"Name or service not known",
+    r"nodename nor servname",
+    r"cURL error 6",
+    r"Could not resolve host",
+    r"ENOTFOUND",
+]
 
 DEBUG_TRACE_PATTERNS = [
     r"Traceback \(most recent call last\):",
@@ -100,6 +132,7 @@ def _build_finding(
     url: str,
     method: str,
     evidence: dict,
+    is_active_finding: bool = False,
     detection_type: str = "passive",
 ) -> dict:
     cvss_vector = rule.get("cvss_vector") or ""
@@ -126,6 +159,7 @@ def _build_finding(
         "evidence": evidence,
         "remediation": rule.get("remediation") or {},
         "applicable_contexts": rule.get("applicable_contexts") or [],
+        "is_active_finding": bool(is_active_finding),
         "detection_type": detection_type,
     }
 
@@ -309,7 +343,7 @@ def evaluate_conditions(
         elif ctype == "cors_wildcard_or_reflect":
             acao = resp.headers.get("access-control-allow-origin", "")
             acac = resp.headers.get("access-control-allow-credentials", "").lower()
-            if acao == "*" or (acao == CORS_TEST_ORIGIN and acac == "true"):
+            if acao == "*" or (acao in (CORS_TEST_ORIGIN, EVIL_ORIGIN) and acac == "true"):
                 evidence["access_control_allow_origin"] = acao
                 evidence["access_control_allow_credentials"] = acac
                 evidence["origin_tested"] = CORS_TEST_ORIGIN
@@ -356,6 +390,8 @@ def evaluate_conditions(
             watch_params = {p.lower() for p in (cond.get("url_params") or [])}
             flagged = []
             for target in reconnaissance.get("parameterized_targets") or []:
+                if target.get("source") == "fallback":
+                    continue
                 hits = [p for p in target.get("parameters", []) if p.lower() in watch_params]
                 if hits:
                     flagged.append({"url": target["url"], "method": target["method"], "parameters": hits})
@@ -379,7 +415,7 @@ async def _check_auth_bypass_differential(
     if not has_auth or profile.status_code != 200:
         return None
     try:
-        resp_no_auth = await client.get(profile.target_url, headers={"User-Agent": "ASEP-Auditor/1.0"})
+        resp_no_auth = await client.get(profile.target_url, headers={"User-Agent": f"ASEP-Auditor/{__version__}"})
     except Exception:
         return None
     if resp_no_auth.status_code != 200:
@@ -408,10 +444,13 @@ async def _check_auth_bypass_differential(
             "status_code_without_auth": resp_no_auth.status_code,
             "content_length_with_auth": len_with,
             "content_length_without_auth": len_without,
+            "body_hash_with_auth": hash_with,
+            "body_hash_without_auth": hash_without,
             "target_url": profile.target_url,
             "auth_headers_used": list(custom_headers.keys()),
             "note": "Jika endpoint ini memang halaman publik (tanpa login), temuan ini dapat diabaikan.",
         },
+        is_active_finding=True,
         detection_type="differential_auth",
     )
 
@@ -437,7 +476,7 @@ async def evaluate_rule(
     req_headers = request.get("headers") or {}
 
     findings, suppressed = [], []
-    base_headers = {"User-Agent": "ASEP-Auditor/1.0"}
+    base_headers = {"User-Agent": f"ASEP-Auditor/{__version__}"}
     if custom_headers:
         base_headers.update(custom_headers)
 
@@ -474,7 +513,15 @@ async def evaluate_rule(
                     "finding",
                 )
             findings.append(
-                _build_finding(rule, path=path, url=url, method=method, evidence=evidence, detection_type="passive")
+                _build_finding(
+                    rule,
+                    path=path,
+                    url=url,
+                    method=method,
+                    evidence=evidence,
+                    is_active_finding=False,
+                    detection_type=rule.get("scan_mode") or "passive",
+                )
             )
         else:
             if log_cb:
@@ -483,11 +530,170 @@ async def evaluate_rule(
     return findings, suppressed
 
 
+async def _fuzz_parameter(
+    client: httpx.AsyncClient,
+    rule: dict,
+    profile,
+    target: dict,
+    custom_headers: dict | None = None,
+    log_cb: Optional[Callable[[str, str, str], None]] = None,
+) -> list[dict]:
+    """Jalankan active fuzzing DAST pada satu parameterized target dengan satu rule."""
+    if not rule_applies(rule, profile.context):
+        return []
+
+    findings: list[dict] = []
+    cond = (rule.get("conditions") or [{}])[0]
+    ctype = cond.get("type")
+    payloads = cond.get("payloads") or []
+    base_headers = {"User-Agent": f"ASEP-Auditor/{__version__}"}
+    if custom_headers:
+        base_headers.update(custom_headers)
+
+    target_url = target.get("url", profile.target_url)
+    method = target.get("method", "GET").upper()
+    parameters = target.get("parameters", [])
+    if not parameters:
+        return findings
+
+    baseline_text = profile.body or ""
+
+    for param in parameters:
+        if ctype == "active_fuzz_open_redirect":
+            redirect_params = cond.get("redirect_params") or []
+            if redirect_params and param.lower() not in [p.lower() for p in redirect_params]:
+                continue
+        elif ctype == "active_fuzz_ssrf":
+            ssrf_params = cond.get("ssrf_params") or []
+            if ssrf_params and param.lower() not in [p.lower() for p in ssrf_params]:
+                continue
+
+        for payload in payloads:
+            try:
+                if method == "GET":
+                    resp = await client.get(target_url, params={param: payload}, headers=base_headers)
+                else:
+                    resp = await client.request(method, target_url, headers=base_headers, data={param: payload})
+
+                response_text = resp.text
+                response_headers = resp.headers
+                response_status = resp.status_code
+                response_url = str(resp.url)
+                response_ct = response_headers.get("content-type", "").lower()
+
+                triggered = False
+                evidence: dict[str, Any] = {}
+
+                if ctype == "active_fuzz_reflected_xss":
+                    if "text/html" in response_ct and payload in response_text:
+                        triggered = True
+                        evidence = {
+                            "parameter": param,
+                            "payload": payload,
+                            "url": response_url,
+                            "method": method,
+                            "content_type": response_ct,
+                            "reflected_raw": True,
+                        }
+
+                elif ctype == "active_fuzz_sqli_error":
+                    for pattern in cond.get("error_patterns", SQL_ERROR_PATTERNS):
+                        if (
+                            re.search(pattern, response_text, re.IGNORECASE)
+                            and not re.search(pattern, baseline_text, re.IGNORECASE)
+                        ):
+                            triggered = True
+                            evidence = {
+                                "parameter": param,
+                                "payload": payload,
+                                "url": response_url,
+                                "method": method,
+                                "error_pattern_matched": pattern,
+                            }
+                            break
+
+                elif ctype == "active_fuzz_path_traversal":
+                    file_sigs = cond.get("file_signatures", PATH_TRAVERSAL_SIGNATURES)
+                    matched = [
+                        s for s in file_sigs
+                        if s in response_text and s not in baseline_text
+                    ]
+                    if matched and not (
+                        profile.baseline_404
+                        and response_matches_baseline(resp, profile.baseline_404)
+                    ):
+                        triggered = True
+                        evidence = {
+                            "parameter": param,
+                            "payload": payload,
+                            "url": response_url,
+                            "method": method,
+                            "file_signatures_matched": matched,
+                        }
+
+                elif ctype == "active_fuzz_open_redirect":
+                    if response_status in REDIRECT_STATUSES:
+                        location = response_headers.get("location", "")
+                        parsed_loc = urlparse(location)
+                        if parsed_loc.netloc.lower() == urlparse(EVIL_ORIGIN).netloc.lower():
+                            triggered = True
+                            evidence = {
+                                "parameter": param,
+                                "payload": payload,
+                                "url": response_url,
+                                "method": method,
+                                "redirect_status": response_status,
+                                "redirect_location": location,
+                            }
+
+                elif ctype == "active_fuzz_ssrf":
+                    ssrf_patterns = cond.get("error_patterns", SSRF_ERROR_PATTERNS)
+                    matched = [
+                        p for p in ssrf_patterns
+                        if re.search(p, response_text, re.IGNORECASE)
+                        and not re.search(p, baseline_text, re.IGNORECASE)
+                    ]
+                    if matched:
+                        triggered = True
+                        evidence = {
+                            "parameter": param,
+                            "payload": payload,
+                            "url": response_url,
+                            "method": method,
+                            "ssrf_indicators_matched": matched,
+                        }
+
+                if triggered:
+                    if log_cb:
+                        log_cb(
+                            "FUZZING",
+                            f"[TEMUAN {str(rule.get('severity', '')).upper()}] {rule.get('id')} — {rule.get('name')} pada param '{param}' ({target_url})",
+                            "finding",
+                        )
+                    findings.append(
+                        _build_finding(
+                            rule,
+                            path=urlparse(target_url).path or "/",
+                            url=response_url,
+                            method=method,
+                            evidence=evidence,
+                            is_active_finding=True,
+                            detection_type="active_fuzz",
+                        )
+                    )
+                    break
+            except httpx.RequestError:
+                continue
+
+    return findings
+
+
 def _deduplicate_findings(findings: list[dict]) -> list[dict]:
     seen: set[tuple] = set()
     unique: list[dict] = []
     for f in findings:
-        key = (f.get("rule_id"), f.get("path"))
+        param = (f.get("evidence") or {}).get("parameter", "")
+        key = (f.get("rule_id"), f.get("path"), param)
         if key not in seen:
             seen.add(key)
             unique.append(f)
@@ -500,10 +706,11 @@ async def run_scan(
     timeout: float = 15.0,
     custom_headers: dict | None = None,
     enable_crawl: bool = True,
+    enable_active_scan: bool = True,
     max_crawl_urls: int = 15,
     log_cb: Optional[Callable[[str, str, str], None]] = None,
 ) -> tuple:
-    """Orkestrasi pemindaian defensif A.S.E.P."""
+    """Orkestrasi pemindaian lengkap A.S.E.P. (Passive + Surface + Auth + Active DAST)."""
     def _log(stage: str, msg: str, level: str = "info") -> None:
         if log_cb:
             log_cb(stage, msg, level)
@@ -514,18 +721,20 @@ async def run_scan(
     reconnaissance = None
 
     passive_rules = [r for r in rules if (r.get("scan_mode") or "passive") == "passive"]
-    differential_auth_rules = [r for r in rules if r.get("scan_mode") == "differential_auth"]
     surface_rules = [r for r in rules if r.get("scan_mode") == "surface_analysis"]
+    differential_auth_rules = [r for r in rules if r.get("scan_mode") == "differential_auth"]
+    active_fuzz_rules = [r for r in rules if r.get("scan_mode") == "active_fuzz"]
 
     applicable_count = sum(1 for r in rules if rule_applies(r, profile.context))
     _log(
         "RULES",
-        f"Memuat {len(rules)} modul YAML (10/10 OWASP Top 10:2021) — {applicable_count} relevan untuk context '{profile.context}'",
+        f"Memuat {len(rules)} modul YAML ({len(passive_rules)} passive, {len(surface_rules)} surface, "
+        f"{len(differential_auth_rules)} auth, {len(active_fuzz_rules)} active_fuzz) — {applicable_count} relevan untuk '{profile.context}'",
     )
 
-    # Tahap Surface Discovery (pasif, sebelum evaluasi surface_analysis)
+    # Tahap Surface Discovery (crawler)
     if enable_crawl and not getattr(profile, "auth_redirect_detected", False):
-        _log("CRAWLER", f"Memulai pemetaan permukaan pasif pada {profile.target_url} (max {max_crawl_urls} URL)...")
+        _log("CRAWLER", f"Memulai Surface Discovery pada {profile.target_url} (max {max_crawl_urls} URL, depth 2)...")
         crawler = WebCrawler(
             profile.target_url,
             custom_headers=custom_headers,
@@ -534,9 +743,12 @@ async def run_scan(
             log_cb=log_cb,
         )
         reconnaissance = await crawler.crawl()
+        # Tambahkan alias tested_parameters agar kompatibel penuh dengan skema platform
+        reconnaissance["tested_parameters"] = list(reconnaissance.get("discovered_parameters") or [])
         _log(
             "CRAWLER",
-            f"Pemetaan selesai: {reconnaissance['discovered_urls_count']} URL internal, {len(reconnaissance['parameterized_targets'])} target berparameter",
+            f"Surface discovery selesai: {reconnaissance['discovered_urls_count']} URL internal, "
+            f"{len(reconnaissance['parameterized_targets'])} target berparameter",
             "success",
         )
     elif not enable_crawl:
@@ -578,7 +790,89 @@ async def run_scan(
                 else:
                     _log("AUTH", f"[AMAN] {diff_rule.get('id')} — Endpoint menolak akses tanpa kredensial", "success")
 
+    # Tahap Active Fuzzing (DAST)
+    if (
+        enable_active_scan
+        and active_fuzz_rules
+        and not getattr(profile, "auth_redirect_detected", False)
+    ):
+        if reconnaissance is None:
+            reconnaissance = {
+                "discovered_urls": [profile.target_url],
+                "discovered_urls_count": 1,
+                "parameterized_targets": [],
+                "discovered_parameters": [],
+                "tested_parameters": [],
+            }
+
+        targets = list(reconnaissance.get("parameterized_targets") or [])
+        if not targets:
+            _log(
+                "FUZZING",
+                f"0 parameter eksplisit ditemukan — menggunakan {len(FALLBACK_PARAMS)} fallback parameter ({', '.join(FALLBACK_PARAMS)})",
+                "warn",
+            )
+            for p in FALLBACK_PARAMS:
+                targets.append(
+                    {
+                        "url": profile.target_url,
+                        "method": "GET",
+                        "parameters": [p],
+                        "source": "fallback",
+                    }
+                )
+            reconnaissance["parameterized_targets"] = targets
+            reconnaissance["tested_parameters"] = sorted(set(FALLBACK_PARAMS))
+
+        applicable_active = [r for r in active_fuzz_rules if rule_applies(r, profile.context)]
+        skipped_active = [r for r in active_fuzz_rules if not rule_applies(r, profile.context)]
+        for sr in skipped_active:
+            _log("FUZZING", f"[SKIP] {sr.get('id')} tidak berlaku untuk context '{profile.context}'", "muted")
+
+        _log(
+            "FUZZING",
+            f"Menjalankan {len(applicable_active)} modul active fuzzing DAST terhadap {len(targets)} target (konkurensi maks 5)...",
+        )
+
+        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as client:
+            sem = asyncio.Semaphore(5)
+
+            async def bounded_fuzz(rule, target):
+                async with sem:
+                    return await _fuzz_parameter(
+                        client, rule, profile, target,
+                        custom_headers=custom_headers,
+                        log_cb=log_cb,
+                    )
+
+            fuzz_tasks = [
+                bounded_fuzz(rule, target)
+                for rule in applicable_active
+                for target in targets
+            ]
+            fuzz_results = await asyncio.gather(*fuzz_tasks, return_exceptions=True)
+
+        active_found_count = 0
+        for result in fuzz_results:
+            if isinstance(result, Exception):
+                continue
+            active_found_count += len(result)
+            all_findings.extend(result)
+
+        _log(
+            "FUZZING",
+            f"Active fuzzing selesai ({active_found_count} indikasi kerentanan aktif ditemukan)",
+            "success" if active_found_count == 0 else "warn",
+        )
+    elif not enable_active_scan:
+        _log("FUZZING", "Mode passive-only aktif — Active Fuzzing DAST dilewati", "muted")
+    elif getattr(profile, "auth_redirect_detected", False):
+        _log("FUZZING", "Active Fuzzing dilewati karena target redirect ke halaman login", "warn")
+
+    before_dedup = len(all_findings)
     all_findings = _deduplicate_findings(all_findings)
+    if before_dedup != len(all_findings):
+        _log("SCORING", f"Deduplikasi temuan: {before_dedup} -> {len(all_findings)} temuan unik")
 
     score = 100
     for f in all_findings:
@@ -609,6 +903,7 @@ async def run_scan(
         },
         "security_score": score,
         "audit_status": getattr(profile, "audit_status", "ok"),
+        "active_scan_enabled": bool(enable_active_scan),
     }
 
     return all_findings, all_suppressed, summary, rules, reconnaissance
