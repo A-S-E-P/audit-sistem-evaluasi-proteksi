@@ -1,0 +1,14 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build & packaging artifacts (PyInstaller temp)
+build/
+*.egg-info/
+
+# Local runtime data & generated reports
+asep_history.db
+asep-reports/
+.venv/
+venv/
