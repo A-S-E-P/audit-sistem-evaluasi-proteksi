@@ -97,7 +97,7 @@ jobs:
           - os: ubuntu-latest
             artifact_name: asep-linux-amd64
             bin_path: dist/asep
-          - os: macos-14
+          - os: macos-latest
             artifact_name: asep-macos-arm64
             bin_path: dist/asep
           - os: macos-15-intel
